@@ -1,0 +1,464 @@
+% =====================================================================
+%  Sprawozdanie – DevOps, Laboratorium 1
+%  Kompilacja:  pdflatex sprawozdanie.tex  (dwukrotnie – spis treści)
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../screenshots/}}
+\captionsetup{font=small,labelfont=bf,figurename=Rys.,tablename=Tabela}
+\setlist{itemsep=2pt,topsep=4pt}
+\emergencystretch=3em
+\usepackage{url}
+
+% --- wygląd bloków kodu ---
+\definecolor{codebg}{RGB}{246,247,249}
+\definecolor{codeframe}{RGB}{210,214,220}
+\definecolor{comment}{RGB}{110,120,130}
+\definecolor{kw}{RGB}{0,82,155}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{codeframe},
+  framesep=4pt, xleftmargin=6pt, xrightmargin=6pt,
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, upquote=true,
+  commentstyle=\color{comment}, keywordstyle=\color{kw}\bfseries,
+  aboveskip=6pt, belowskip=8pt,
+  literate={ą}{{\k{a}}}1 {ć}{{\'c}}1 {ę}{{\k{e}}}1 {ł}{{\l{}}}1 {ń}{{\'n}}1
+           {ó}{{\'o}}1 {ś}{{\'s}}1 {ź}{{\'z}}1 {ż}{{\.z}}1
+           {Ą}{{\k{A}}}1 {Ć}{{\'C}}1 {Ę}{{\k{E}}}1 {Ł}{{\L{}}}1 {Ń}{{\'N}}1
+           {Ó}{{\'O}}1 {Ś}{{\'S}}1 {Ź}{{\'Z}}1 {Ż}{{\.Z}}1 {–}{{--}}1 {→}{{$\to$}}1
+}
+\lstdefinelanguage{yaml}{morekeywords={services,build,target,image,environment,ports,volumes,networks,depends_on,condition,healthcheck,profiles,restart,read_only,tmpfs,deploy,resources,limits,name,driver,logging,options},
+  sensitive=true, morecomment=[l]{\#}, morestring=[b]"}
+\lstdefinelanguage{docker}{morekeywords={FROM,AS,RUN,COPY,ENV,ARG,WORKDIR,EXPOSE,CMD,USER,HEALTHCHECK,LABEL},
+  sensitive=true, morecomment=[l]{\#}, morestring=[b]"}
+
+\newcommand{\shot}[3][0.95]{%
+  \begin{figure}[H]\centering
+  \includegraphics[width=#1\linewidth]{#2}
+  \caption{#3}\end{figure}}
+
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small DevOps -- Laboratorium 1}
+\rhead{\small Mykola Koval, 22887}
+\cfoot{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\repo}{https://github.com/K0L9/devops-lab01-docker}
+
+\begin{document}
+
+% ===================== STRONA TYTUŁOWA =====================
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Large DevOps\par}
+\vspace{1.2cm}
+{\Huge\bfseries Laboratorium 1\par}
+\vspace{0.8cm}
+{\LARGE Konfiguracja i zarządzanie środowiskiem\\[4pt] wytwarzania aplikacji webowej w oparciu o Docker\par}
+\vfill
+\begin{tabular}{rl}
+\textbf{Autor:} & Mykola Koval \\
+\textbf{Nr albumu:} & 22887 \\
+\textbf{Data:} & 14 grudnia 2026 \\
+\end{tabular}
+\vspace{3cm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ===================== CEL =====================
+\section{Cel ćwiczenia}
+Celem ćwiczenia było zbudowanie powtarzalnego środowiska developerskiego i produkcyjnego dla prostej
+aplikacji webowej z bazą danych, w całości opartego na kontenerach Docker. Ta sama konfiguracja
+(Dockerfile, pliki Compose, plik \texttt{.env}) ma działać identycznie u każdego programisty i w potoku CI/CD,
+a testy integracyjne aplikacji z bazą danych mają uruchamiać się w osobnym kontenerze.
+
+% ===================== ŚRODOWISKO =====================
+\section{Środowisko}
+\begin{table}[H]\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Element} & \textbf{Wersja / wartość} \\
+\midrule
+System operacyjny & Windows 11 Pro (10.0.26300) \\
+Docker Engine (Docker Desktop, backend WSL2) & 27.2.0 \\
+Docker Compose & v2.29.2 \\
+Git & 2.49.0 \\
+Python (obraz bazowy \texttt{python:3.12-slim}) & 3.12 \\
+Flask / gunicorn / psycopg & 3.1.0 / 23.0.0 / 3.2.3 \\
+Baza danych & PostgreSQL 16 (\texttt{postgres:16-alpine}) \\
+Narzędzie pomocnicze & Adminer 4.17 \\
+Testy & pytest 8.3.4 \\
+\midrule
+Repozytorium & \href{\repo}{\texttt{github.com/K0L9/devops-lab01-docker}} \\
+\bottomrule
+\end{tabular}
+\caption{Wersje użytych narzędzi}
+\end{table}
+
+% ===================== REALIZACJA =====================
+\section{Realizacja}
+
+\subsection{Przygotowanie aplikacji (punkt 1)}
+Aplikację napisałem w Pythonie 3.12 z użyciem frameworka Flask. Kod podzieliłem na trzy moduły:
+\texttt{app/\_\_init\_\_.py} (fabryka \texttt{create\_app()}, logowanie żądań), \texttt{app/db.py}
+(połączenie z PostgreSQL przez psycopg~3, utworzenie tabeli \texttt{notes}) oraz \texttt{app/routes.py} (endpointy).
+Wymagany endpoint \texttt{/health} zwraca status systemu, stan połączenia z bazą, środowisko (\texttt{APP\_ENV})
+i wersję. Jeśli baza nie odpowiada, zwraca kod \textbf{503}, dzięki czemu healthcheck Dockera oznacza kontener
+jako \emph{unhealthy}. Dodatkowo zaimplementowałem \texttt{GET/POST /api/notes} (zapis i odczyt z bazy,
+potrzebne do testów integracyjnych) oraz \texttt{/metrics} (metryki w formacie Prometheusa).
+
+\begin{lstlisting}[language=Python,caption={Endpoint /health (app/routes.py)}]
+@bp.get("/health")
+def health():
+    db_ok = db.check_connection()          # SELECT 1 na bazie
+    body = {
+        "status": "ok" if db_ok else "degraded",
+        "database": "connected" if db_ok else "disconnected",
+        "app_env": current_app.config["APP_ENV"],
+        "version": current_app.config["APP_VERSION"],
+    }
+    return jsonify(body), (200 if db_ok else 503)
+\end{lstlisting}
+
+Parametry połączenia z bazą aplikacja czyta ze zmiennych środowiskowych o tych samych nazwach, których
+używa oficjalny obraz \texttt{postgres} (\texttt{POSTGRES\_DB}, \texttt{POSTGRES\_USER}, \texttt{POSTGRES\_PASSWORD}).
+Funkcja \texttt{init\_db()} ponawia próbę połączenia (10 razy co 2~s), bo baza może startować dłużej niż aplikacja.
+
+\shot{lab01_01_struktura.png}{Struktura repozytorium (\texttt{git ls-files}) i etapy wieloetapowego Dockerfile}
+\shot[0.6]{lab01_03_health_dev.png}{Odpowiedź endpointu \texttt{/health} w środowisku developerskim}
+
+\subsection{Dockerfile (punkt 2)}
+Dockerfile jest wieloetapowy (\emph{multi-stage}). Każdy etap ma swoją rolę, a Compose wybiera potrzebny przez \texttt{build.target}:
+
+\begin{itemize}
+  \item \textbf{builder} -- tworzy wirtualne środowisko \texttt{/opt/venv} i instaluje w nim zależności produkcyjne,
+  \item \textbf{builder-dev} -- to samo plus \texttt{pytest} i \texttt{requests},
+  \item \textbf{base} -- czysty \texttt{python:3.12-slim}, zmienne \texttt{PYTHONUNBUFFERED}, użytkownik \texttt{appuser} (UID 1000),
+  \item \textbf{dev} -- Flask z debuggerem i automatycznym przeładowaniem (\texttt{APP\_ENV=development}),
+  \item \textbf{test} -- dziedziczy po \texttt{dev}, domyślną komendą jest \texttt{pytest},
+  \item \textbf{prod} -- tylko kod i produkcyjny \texttt{/opt/venv}, serwer gunicorn, \texttt{APP\_ENV=production}, \texttt{HEALTHCHECK}.
+\end{itemize}
+
+\begin{lstlisting}[language=docker,caption={Najważniejsze fragmenty Dockerfile}]
+FROM python:${PYTHON_VERSION}-slim AS builder
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+COPY requirements.txt .              # najpierw zależności -> cache warstwy
+RUN pip install -r requirements.txt
+...
+FROM base AS prod
+ENV APP_ENV=production
+COPY --from=builder /opt/venv /opt/venv   # tylko gotowe pakiety, bez pip cache
+COPY app ./app
+USER appuser                               # nie uruchamiamy jako root
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2",
+     "--access-logfile", "-", "app:create_app()"]
+\end{lstlisting}
+
+Plik \texttt{requirements.txt} kopiuję przed kodem źródłowym. Dzięki temu zmiana kodu nie unieważnia
+warstwy z zainstalowanymi pakietami i kolejne budowania trwają sekundy. Plik \texttt{.dockerignore} wyklucza
+z kontekstu budowania m.in. \texttt{.git}, \texttt{.env}, zrzuty ekranu i sprawozdanie.
+
+Żeby pokazać efekt budowania wieloetapowego, zbudowałem dla porównania „naiwny” obraz jednoetapowy
+(\texttt{docs/Dockerfile.single-stage}: pełny obraz \texttt{python:3.12}, wszystko w jednym etapie).
+
+\begin{table}[H]\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Obraz} & \textbf{Rozmiar} \\
+\midrule
+\texttt{lab01-app:single-stage} (python:3.12, jeden etap) & 1{,}69 GB \\
+\texttt{lab01-app:dev} / \texttt{test} (slim + zależności testowe) & 233 MB \\
+\texttt{lab01-app:1.0.0} (prod, multi-stage) & \textbf{224 MB} \\
+\bottomrule
+\end{tabular}
+\caption{Porównanie rozmiarów obrazów -- obraz produkcyjny jest o ok. 87\% mniejszy}
+\end{table}
+\shot{lab01_10_rozmiary.png}{Rozmiary obrazów -- \texttt{docker images lab01-app}}
+
+\subsection{Docker Compose (punkt 3)}
+Plik bazowy \texttt{docker-compose.yml} definiuje cztery usługi:
+\texttt{app} (aplikacja), \texttt{db} (PostgreSQL 16 z wolumenem \texttt{pgdata}),
+\texttt{adminer} (narzędzie do przeglądania bazy) i \texttt{tests} (kontener testów w profilu \texttt{test},
+który nie startuje przy zwykłym \texttt{up}). Wszystkie usługi należą do wewnętrznej sieci \texttt{backend}
+typu \emph{bridge} i widzą się po nazwach usług (aplikacja łączy się z hostem \texttt{db}).
+Aplikacja startuje dopiero wtedy, gdy baza przejdzie healthcheck (\texttt{pg\_isready}).
+
+\begin{lstlisting}[language=yaml,caption={Fragment docker-compose.yml}]
+x-logging: &default-logging           # wspólna konfiguracja logów
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+services:
+  app:
+    build: { context: ., target: prod }
+    environment:
+      <<: *db-env                     # DB_HOST=db, POSTGRES_* z .env
+      APP_ENV: ${APP_ENV:-production}
+    ports: ["${APP_PORT:-5000}:5000"]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [backend]
+  db:
+    image: postgres:16-alpine
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+  adminer:
+    image: adminer:4
+    ports: ["${ADMINER_PORT:-8080}:8080"]
+networks:
+  backend: { driver: bridge }
+volumes:
+  pgdata:
+\end{lstlisting}
+
+\shot{lab01_02_dev_up.png}{Uruchomienie środowiska dev: \texttt{docker compose ... up -d -{}-build} i \texttt{docker compose ps} -- aplikacja i baza w stanie \emph{healthy}}
+\shot{lab01_04_adminer.png}{Adminer (\texttt{http://localhost:8080}) -- tabela \texttt{notes} z danymi zapisanymi przez REST API}
+
+\subsection{Konfiguracja środowisk dev i prod (punkt 4)}
+Środowiska są nakładkami (\emph{override}) na plik bazowy. Każde ma własną nazwę projektu Compose
+(\texttt{lab01-dev}, \texttt{lab01-prod}), więc kontenery, sieci i wolumeny obu środowisk są od siebie oddzielone.
+
+\begin{lstlisting}[language=yaml,caption={docker-compose.dev.yml}]
+name: lab01-dev
+services:
+  app:
+    build: { target: dev }            # Flask --debug: debugger + hot reload
+    environment: { APP_ENV: development }
+    volumes: ["./app:/srv/app"]       # kod z hosta -> zmiana pliku = restart
+  db:
+    ports: ["${DB_HOST_PORT:-5432}:5432"]   # dostęp diagnostyczny z hosta
+\end{lstlisting}
+
+\begin{lstlisting}[language=yaml,caption={docker-compose.prod.yml}]
+name: lab01-prod
+services:
+  app:
+    build: { target: prod }           # gunicorn, bez debuggera i pytest
+    restart: unless-stopped
+    read_only: true                   # system plików kontenera tylko do odczytu
+    tmpfs: [/tmp]
+    deploy: { resources: { limits: { cpus: "0.50", memory: 256M } } }
+  db:
+    restart: unless-stopped
+    volumes: [pgdata_prod:/var/lib/postgresql/data]
+  adminer:
+    profiles: ["tools"]               # na produkcji domyślnie wyłączony
+volumes:
+  pgdata_prod: { name: lab01_pgdata_prod }   # trwały wolumen o stałej nazwie
+\end{lstlisting}
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+ & \textbf{dev} & \textbf{prod} \\
+\midrule
+Etap obrazu & \texttt{dev} (Flask \texttt{-{}-debug}) & \texttt{prod} (gunicorn, 2 workery) \\
+Kod & montowany z hosta (hot reload) & wbudowany w obraz \\
+Debugger & włączony & brak \\
+Baza z hosta & port 5432 & niedostępna \\
+Adminer & tak (:8080) & wyłączony (profil \texttt{tools}) \\
+Odporność & -- & \texttt{restart: unless-stopped}, limity CPU/RAM \\
+Bezpieczeństwo & -- & \texttt{read\_only}, użytkownik \texttt{appuser} \\
+Wolumen bazy & \texttt{lab01-dev\_pgdata} & \texttt{lab01\_pgdata\_prod} \\
+\bottomrule
+\end{tabularx}
+\caption{Różnice między środowiskami}
+\end{table}
+
+Hot reload sprawdziłem, dopisując linię do \texttt{app/routes.py} na hoście. Werkzeug wykrył zmianę
+i zrestartował aplikację w kontenerze bez przebudowy obrazu (rys.~\ref{fig:hot}).
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\linewidth]{lab01_05_hot_reload.png}
+\caption{Hot reload w środowisku dev -- \texttt{Detected change in '/srv/app/routes.py', reloading}}\label{fig:hot}
+\end{figure}
+
+\shot{lab01_08_prod_up.png}{Uruchomienie środowiska produkcyjnego -- brak Adminera, baza bez portu na hoście}
+\shot{lab01_09_prod_health.png}{Produkcja: \texttt{/health} z \texttt{app\_env=production}, proces jako \texttt{appuser}, system plików tylko do odczytu, polityka restartu i limit pamięci}
+
+Trwałość danych sprawdziłem, wykonując \texttt{down} i ponownie \texttt{up}. Kontenery zostały usunięte,
+ale rekordy w tabeli \texttt{notes} zostały, bo dane leżą w nazwanym wolumenie \texttt{lab01\_pgdata\_prod}
+(usunąć go można tylko jawnie, przez \texttt{down -v}).
+
+\shot{lab01_11_wolumen.png}{Trwały wolumen -- po \texttt{down}/\texttt{up} dane w bazie są zachowane}
+
+\subsection{Zarządzanie konfiguracją (punkt 5)}
+Hasła i parametry bazy oraz porty są w pliku \texttt{.env}, który Compose wczytuje automatycznie.
+Plik \texttt{.env} jest w \texttt{.gitignore} i nie trafia do repozytorium. W repo jest tylko wzór
+\texttt{.env.example}. Prawdziwe hasło wygenerowałem losowo (\texttt{secrets.token\_urlsafe}).
+
+\begin{lstlisting}[caption={.env.example}]
+POSTGRES_DB=appdb
+POSTGRES_USER=appuser
+POSTGRES_PASSWORD=zmien_mnie
+APP_PORT=5000
+DB_HOST_PORT=5432
+ADMINER_PORT=8080
+APP_VERSION=1.0.0
+\end{lstlisting}
+
+Porty mają wartości domyślne (\texttt{\$\{APP\_PORT:-5000\}}), więc zmiana parametru wymaga tylko edycji
+\texttt{.env} albo ustawienia zmiennej w powłoce (\texttt{\$env:APP\_PORT=8000}). Zmienne wymagane mają składnię
+\texttt{\$\{POSTGRES\_DB:?ustaw POSTGRES\_DB w .env\}}. Gdy ich brakuje, Compose kończy działanie z czytelnym
+komunikatem, zamiast uruchomić bazę bez hasła.
+Wspólne zmienne połączenia z bazą są zdefiniowane raz (kotwica YAML \texttt{x-db-env}) i używane przez \texttt{app} oraz \texttt{tests}.
+
+\subsection{Testy i monitoring (punkt 6)}
+\textbf{Testy.} Kontener \texttt{tests} jest budowany z etapu \texttt{test} i działa w tej samej sieci
+\texttt{backend}. Łączy się z aplikacją pod adresem \texttt{http://app:5000}, a z bazą bezpośrednio pod \texttt{db:5432}.
+Startuje dopiero, gdy aplikacja jest \emph{healthy}.
+\begin{itemize}
+  \item \textbf{testy jednostkowe} (4) -- klient testowy Flask, baza podmieniona przez \texttt{monkeypatch}
+        (np. \texttt{/health} zwraca 503, gdy baza nie odpowiada),
+  \item \textbf{testy integracyjne} (3) -- \texttt{/health} raportuje \texttt{connected}, połączenie z PostgreSQL
+        z kontenera testów oraz pełny przepływ: \texttt{POST /api/notes} $\to$ \texttt{GET /api/notes} $\to$
+        sprawdzenie wiersza bezpośrednio w tabeli \texttt{notes}.
+\end{itemize}
+
+\begin{lstlisting}[language=Python,caption={Test integracyjny aplikacja $\leftrightarrow$ baza (fragment)}]
+def test_note_is_saved_in_database():
+    text = f"test-integracyjny-{uuid.uuid4()}"
+    resp = requests.post(f"{APP_URL}/api/notes", json={"text": text}, timeout=5)
+    assert resp.status_code == 201
+    note_id = resp.json()["id"]
+    with psycopg.connect(db.conninfo()) as conn:          # z pominięciem aplikacji
+        row = conn.execute("SELECT text FROM notes WHERE id = %s", (note_id,)).fetchone()
+    assert row is not None and row[0] == text
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Uruchomienie testów}]
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm -T tests
+\end{lstlisting}
+Opcja \texttt{-T} uruchamia kontener bez TTY, tak jak w potoku CI. Wynik w formacie JUnit trafia do
+\texttt{reports/junit.xml}.
+
+\shot{lab01_06_testy.png}{Testy w kontenerze -- 7 testów zaliczonych (3 integracyjne, 4 jednostkowe)}
+
+\textbf{Logi.} Aplikacja zapisuje logi na stdout w formacie \texttt{czas poziom [APP\_ENV] moduł: komunikat}
+(każde żądanie z kodem odpowiedzi i czasem). Docker zbiera je sterownikiem \texttt{json-file} z rotacją
+(3 pliki po 10 MB). Podgląd jest możliwy przez \texttt{docker logs <kontener>} i \texttt{docker compose logs [-f] [usługa]}.
+
+\shot{lab01_07_logi.png}{\texttt{docker compose logs} -- logi aplikacji, bazy i Adminera oraz konfiguracja rotacji logów}
+
+\textbf{Koncepcja integracji z Prometheus i ELK.} Aplikacja ma już endpoint \texttt{/metrics} z licznikiem
+\texttt{app\_requests\_total\{method,path,status\}}. Rozbudowę opisałem w README (rys.~\ref{fig:mon}):
+\begin{itemize}
+  \item \textbf{Prometheus + Grafana} -- osobny plik \texttt{docker-compose.monitoring.yml} z usługami
+        \texttt{prometheus} (scrape \texttt{app:5000/metrics}), \texttt{cadvisor} (metryki kontenerów),
+        \texttt{postgres\_exporter} (metryki bazy) i \texttt{grafana} (dashboardy). Alertmanager wysyła alerty,
+        np. \texttt{up == 0} albo wzrost odsetka odpowiedzi 5xx.
+  \item \textbf{ELK} -- Filebeat w kontenerze z zamontowanym (tylko do odczytu) katalogiem
+        \path{/var/lib/docker/containers} odczytuje logi \texttt{json-file} i wysyła je do Logstash,
+        a stamtąd do Elasticsearch. W Kibanie logi można filtrować po \texttt{container.name}, \texttt{APP\_ENV} i kodzie odpowiedzi.
+        Alternatywą jest sterownik logowania \texttt{gelf}.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\small, node distance=0.45cm,
+  box/.style={draw, rounded corners, minimum width=2.3cm, minimum height=0.85cm, align=center, fill=codebg},
+  arr/.style={-{Stealth}, thick}]
+% metryki
+\node[box] (app) {app (Flask)\\\texttt{/metrics}, stdout};
+\node[box, right=1.6cm of app] (prom) {Prometheus};
+\node[box, right=of prom] (graf) {Grafana};
+\node[box, right=of graf] (am) {Alertmanager\\e-mail / Slack};
+\draw[arr] (prom) -- node[above, font=\footnotesize]{scrape} (app);
+\draw[arr] (graf) -- (prom);
+\draw[arr] (prom.south) -- ++(0,-0.35) -| (am.south);
+% logi
+\node[box, below=1.3cm of app] (logs) {logi\\\texttt{json-file}};
+\node[box, right=of logs] (fb) {Filebeat};
+\node[box, right=of fb] (ls) {Logstash};
+\node[box, right=of ls] (es) {Elasticsearch};
+\node[box, right=of es] (kib) {Kibana};
+\draw[arr] (app) -- node[left, font=\footnotesize]{stdout} (logs);
+\draw[arr] (logs) -- (fb);
+\draw[arr] (fb) -- (ls);
+\draw[arr] (ls) -- (es);
+\draw[arr] (kib) -- (es);
+\end{tikzpicture}
+\caption{Koncepcja monitoringu: metryki (Prometheus/Grafana) i logi (ELK)}\label{fig:mon}
+\end{figure}
+
+\subsection{Dokumentacja (punkt 7)}
+Plik \texttt{README.md} w repozytorium opisuje strukturę projektu, endpointy, zmienne w \texttt{.env},
+uruchomienie środowiska developerskiego i produkcyjnego, uruchamianie testów, najważniejsze komendy
+Docker/Compose (\texttt{ps}, \texttt{logs}, \texttt{exec}, \texttt{down [-v]}, \texttt{config}, \texttt{stats}),
+koncepcję monitoringu oraz porównanie rozmiarów obrazów.
+
+\begin{lstlisting}[caption={Najważniejsze komendy}]
+# dev
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm -T tests
+docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f app
+docker compose -f docker-compose.yml -f docker-compose.dev.yml down
+# prod
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+docker compose -f docker-compose.yml -f docker-compose.prod.yml config   # scalona konfiguracja
+\end{lstlisting}
+
+\IfFileExists{../screenshots/lab01_12_github.png}{%
+\shot{lab01_12_github.png}{Repozytorium na GitHubie z plikiem README}}{}
+
+% ===================== PROBLEMY =====================
+\section{Napotkane problemy i rozwiązania}
+\begin{enumerate}
+  \item \textbf{\texttt{ModuleNotFoundError: No module named 'app'} w kontenerze testów.} Pytest uruchamiany
+        z \texttt{/srv} nie dodawał katalogu projektu do ścieżki importu. Rozwiązanie: \texttt{pythonpath = .}
+        w \texttt{pytest.ini}.
+  \item \textbf{Hot reload przy montowaniu katalogu z Windows.} Zdarzenia \texttt{inotify} nie przechodzą
+        z systemu plików Windows do kontenera (Docker Desktop/WSL2). Nie instalowałem pakietu \texttt{watchdog},
+        więc Werkzeug używa reloadera \texttt{stat}, który okresowo sprawdza czas modyfikacji plików. Taki reloader działa
+        niezależnie od \texttt{inotify}, co potwierdziłem testem (rys.~\ref{fig:hot}).
+  \item \textbf{System plików tylko do odczytu na produkcji.} Gunicorn potrzebuje zapisywalnego katalogu
+        tymczasowego (pliki \emph{heartbeat} workerów), a pytest próbuje zapisywać \texttt{.pytest\_cache}.
+        Rozwiązanie: \texttt{tmpfs: [/tmp]} dla aplikacji i \texttt{-p no:cacheprovider} w \texttt{pytest.ini}.
+  \item \textbf{Konflikt nazw między dev i prod.} Bez osobnych nazw projektów oba środowiska współdzieliłyby
+        kontenery i wolumen bazy. Rozwiązanie: \texttt{name: lab01-dev} / \texttt{name: lab01-prod} w nakładkach
+        i osobny wolumen \texttt{lab01\_pgdata\_prod}. Oba środowiska publikują port 5000, więc uruchamiam jedno naraz
+        (albo zmieniam \texttt{APP\_PORT}).
+  \item \textbf{Brak uprawnień do utworzenia repozytorium przez \texttt{gh}.} Zalogowany token (fine-grained PAT)
+        nie miał uprawnienia \texttt{createRepository}. Rozwiązanie: ponowne logowanie \texttt{gh auth login -{}-web}.
+\end{enumerate}
+
+% ===================== WNIOSKI =====================
+\section{Wnioski}
+\begin{itemize}
+  \item Wieloetapowy Dockerfile pozwala z jednego pliku budować obrazy do developmentu, testów i produkcji.
+        Obraz produkcyjny ma 224 MB wobec 1{,}69 GB wersji jednoetapowej i nie zawiera narzędzi testowych ani pip cache.
+  \item Podział na plik bazowy i nakładki dev/prod usuwa duplikację konfiguracji. Różnice między środowiskami
+        są jawne i mieszczą się w kilkunastu liniach.
+  \item Healthchecki z \texttt{depends\_on: condition: service\_healthy} eliminują błędy wyścigu przy starcie
+        (aplikacja startuje dopiero po bazie, testy dopiero po aplikacji).
+  \item Testy integracyjne w kontenerze w tej samej sieci co aplikacja działają tak samo lokalnie i w CI.
+        Wystarczy Docker, bez instalowania Pythona i PostgreSQL na maszynie.
+  \item Trzymanie sekretów w \texttt{.env} (poza repozytorium) i wymuszanie ich obecności składnią \texttt{\$\{VAR:?\}}
+        to prosty i skuteczny sposób na przenośną, a jednocześnie bezpieczną konfigurację.
+\end{itemize}
+
+\end{document}
