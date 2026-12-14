@@ -83,6 +83,7 @@ services:
     environment:
       <<: *db-env
       APP_URL: http://app:5000         # aplikacja widoczna po nazwie usługi w sieci backend
+      PY_COLORS: "1"                   # kolorowy wynik pytest także bez TTY (np. w CI)
     volumes:
       - ./reports:/srv/reports         # raport JUnit z testów trafia na hosta
     depends_on:

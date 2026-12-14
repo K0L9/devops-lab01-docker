@@ -78,7 +78,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 ```powershell
 # testy jednostkowe + integracyjne w kontenerze (środowisko musi działać – np. dev)
-docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm tests
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm -T tests
 ```
 
 Kontener `tests` (etap `test` Dockerfile) jest w tej samej sieci `backend`, więc łączy się
