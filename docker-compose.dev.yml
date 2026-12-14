@@ -1,0 +1,27 @@
+# =====================================================================
+#  Nakładka DEV – użycie:
+#    docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+#  Różnice względem bazy:
+#    - obraz z etapu "dev" (Flask --debug: debugger + hot reload)
+#    - kod z hosta montowany do kontenera -> zmiana pliku = automatyczny restart
+#    - baza wystawiona na port hosta (diagnostyka np. z psql/DBeaver)
+#    - Adminer dostępny (http://localhost:8080)
+# =====================================================================
+name: lab01-dev
+
+services:
+  app:
+    build:
+      target: dev
+    image: lab01-app:dev
+    environment:
+      APP_ENV: development
+    volumes:
+      - ./app:/srv/app                 # bind mount kodu = hot reload
+    healthcheck:
+      start_period: 20s
+
+  db:
+    ports:
+      - "${DB_HOST_PORT:-5432}:5432"   # dostęp diagnostyczny do bazy z hosta

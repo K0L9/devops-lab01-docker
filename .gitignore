@@ -1,0 +1,16 @@
+# Sekrety – nigdy do repozytorium (w repo jest tylko .env.example)
+.env
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# Wyniki testów i pliki pomocnicze LaTeX
+reports/
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk

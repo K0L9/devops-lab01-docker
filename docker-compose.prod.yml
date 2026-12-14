@@ -1,0 +1,43 @@
+# =====================================================================
+#  Nakładka PROD – użycie:
+#    docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+#  Różnice względem bazy:
+#    - obraz z etapu "prod" (gunicorn, bez debuggera, bez pytest)
+#    - restart: unless-stopped, limity CPU/RAM, system plików tylko do odczytu
+#    - baza NIE jest wystawiona na hosta, trwały wolumen o stałej nazwie
+#    - Adminer wyłączony (profil "tools" – można włączyć ręcznie: --profile tools)
+# =====================================================================
+name: lab01-prod
+
+services:
+  app:
+    build:
+      target: prod
+    environment:
+      APP_ENV: production
+    restart: unless-stopped
+    read_only: true                    # kontener nie może modyfikować swoich plików
+    tmpfs:
+      - /tmp                           # gunicorn potrzebuje zapisywalnego /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+  db:
+    restart: unless-stopped
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  adminer:
+    profiles: ["tools"]                # domyślnie nie uruchamiany na produkcji
+
+volumes:
+  pgdata_prod:
+    name: lab01_pgdata_prod            # stała nazwa – wolumen nie zależy od nazwy projektu

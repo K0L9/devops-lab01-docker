@@ -1,0 +1,4 @@
+# Zależności developerskie/testowe (dodatkowo do requirements.txt)
+-r requirements.txt
+pytest==8.3.4
+requests==2.32.3

@@ -1,0 +1,9 @@
+# Dockerfile "naiwny" (jednoetapowy) – TYLKO do porównania rozmiaru z multi-stage.
+# Pełny obraz python:3.12 (z kompilatorami), cache pip, zależności testowe w obrazie.
+FROM python:3.12
+WORKDIR /srv
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install -r requirements-dev.txt
+COPY app ./app
+ENV APP_ENV=production
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "app:create_app()"]

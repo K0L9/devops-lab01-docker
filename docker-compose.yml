@@ -1,0 +1,98 @@
+# =====================================================================
+#  Konfiguracja bazowa (wspólna dla dev i prod)
+#    app      – aplikacja Flask
+#    db       – PostgreSQL 16 z wolumenem na dane
+#    adminer  – narzędzie pomocnicze do przeglądania bazy
+#    tests    – kontener z pytest (profil "test", uruchamiany na żądanie)
+#  Hasła i parametry pochodzą z pliku .env (patrz .env.example).
+# =====================================================================
+name: lab01
+
+# Wspólne ustawienia logów: sterownik json-file z rotacją (max 3 pliki po 10 MB)
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Wspólne zmienne do połączenia z bazą
+x-db-env: &db-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:?ustaw POSTGRES_DB w .env}
+  POSTGRES_USER: ${POSTGRES_USER:?ustaw POSTGRES_USER w .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+    image: lab01-app:${APP_VERSION:-1.0.0}
+    environment:
+      <<: *db-env
+      APP_ENV: ${APP_ENV:-production}
+    ports:
+      - "${APP_PORT:-5000}:5000"
+    depends_on:
+      db:
+        condition: service_healthy     # start dopiero, gdy baza jest gotowa
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:5000/health', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks: [backend]
+    logging: *default-logging
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # dane przetrwają usunięcie kontenera
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+    logging: *default-logging
+
+  adminer:
+    image: adminer:4
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    ports:
+      - "${ADMINER_PORT:-8080}:8080"
+    depends_on: [db]
+    networks: [backend]
+    logging: *default-logging
+
+  tests:
+    build:
+      context: .
+      target: test
+    image: lab01-app:test
+    profiles: ["test"]                 # nie startuje przy zwykłym "up"
+    environment:
+      <<: *db-env
+      APP_URL: http://app:5000         # aplikacja widoczna po nazwie usługi w sieci backend
+    volumes:
+      - ./reports:/srv/reports         # raport JUnit z testów trafia na hosta
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [backend]
+
+networks:
+  backend:
+    driver: bridge                     # wewnętrzna sieć – usługi widzą się po nazwach
+
+volumes:
+  pgdata:
