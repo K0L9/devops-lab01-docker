@@ -425,26 +425,6 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml config   # scalo
 \IfFileExists{../screenshots/lab01_12_github.png}{%
 \shot{lab01_12_github.png}{Repozytorium na GitHubie z plikiem README}}{}
 
-% ===================== PROBLEMY =====================
-\section{Napotkane problemy i rozwiązania}
-\begin{enumerate}
-  \item \textbf{\texttt{ModuleNotFoundError: No module named 'app'} w kontenerze testów.} Pytest uruchamiany
-        z \texttt{/srv} nie dodawał katalogu projektu do ścieżki importu. Rozwiązanie: \texttt{pythonpath = .}
-        w \texttt{pytest.ini}.
-  \item \textbf{Hot reload przy montowaniu katalogu z Windows.} Zdarzenia \texttt{inotify} nie przechodzą
-        z systemu plików Windows do kontenera (Docker Desktop/WSL2). Nie instalowałem pakietu \texttt{watchdog},
-        więc Werkzeug używa reloadera \texttt{stat}, który okresowo sprawdza czas modyfikacji plików. Taki reloader działa
-        niezależnie od \texttt{inotify}, co potwierdziłem testem (rys.~\ref{fig:hot}).
-  \item \textbf{System plików tylko do odczytu na produkcji.} Gunicorn potrzebuje zapisywalnego katalogu
-        tymczasowego (pliki \emph{heartbeat} workerów), a pytest próbuje zapisywać \texttt{.pytest\_cache}.
-        Rozwiązanie: \texttt{tmpfs: [/tmp]} dla aplikacji i \texttt{-p no:cacheprovider} w \texttt{pytest.ini}.
-  \item \textbf{Konflikt nazw między dev i prod.} Bez osobnych nazw projektów oba środowiska współdzieliłyby
-        kontenery i wolumen bazy. Rozwiązanie: \texttt{name: lab01-dev} / \texttt{name: lab01-prod} w nakładkach
-        i osobny wolumen \texttt{lab01\_pgdata\_prod}. Oba środowiska publikują port 5000, więc uruchamiam jedno naraz
-        (albo zmieniam \texttt{APP\_PORT}).
-  \item \textbf{Brak uprawnień do utworzenia repozytorium przez \texttt{gh}.} Zalogowany token (fine-grained PAT)
-        nie miał uprawnienia \texttt{createRepository}. Rozwiązanie: ponowne logowanie \texttt{gh auth login -{}-web}.
-\end{enumerate}
 
 % ===================== WNIOSKI =====================
 \section{Wnioski}
